@@ -33,6 +33,13 @@ func MakeHTTPHandler(ctx context.Context, e Endpoints, logger log.Logger, tracer
 		encodeAuthoriseResponse,
 		append(options, httptransport.ServerBefore(opentracing.FromHTTPRequest(tracer, "POST /paymentAuth", logger)))...,
 	))
+	r.Methods("POST").Path("/paymentRefund").Handler(httptransport.NewServer(
+		ctx,
+		circuitbreaker.HandyBreaker(breaker.NewBreaker(0.2))(e.RefundEndpoint),
+		decodeRefundRequest,
+		encodeRefundResponse,
+		append(options, httptransport.ServerBefore(opentracing.FromHTTPRequest(tracer, "POST /paymentRefund", logger)))...,
+	))
 	r.Methods("GET").Path("/health").Handler(httptransport.NewServer(
 		ctx,
 		circuitbreaker.HandyBreaker(breaker.NewBreaker(0.2))(e.HealthEndpoint),
@@ -102,6 +109,42 @@ func encodeAuthoriseResponse(ctx context.Context, w http.ResponseWriter, respons
 		return nil
 	}
 	return encodeResponse(ctx, w, resp.Authorisation)
+}
+
+// decodeRefundRequest reads {"refundId","amount"} (at most 64 KB). Malformed JSON becomes an empty request,
+// which the service refuses as invalid (400).
+func decodeRefundRequest(_ context.Context, r *http.Request) (interface{}, error) {
+	var request RefundRequest
+	if r.Body == nil {
+		return request, nil
+	}
+	body := http.MaxBytesReader(nil, r.Body, 64*1024)
+	if err := json.NewDecoder(body).Decode(&request); err != nil {
+		return RefundRequest{}, nil
+	}
+	return request, nil
+}
+
+// encodeRefundResponse: 200 with the refund; 400 invalid; 409 id already used for another amount; 500 otherwise.
+func encodeRefundResponse(ctx context.Context, w http.ResponseWriter, response interface{}) error {
+	resp := response.(RefundResponse)
+	if resp.Err != nil {
+		code := http.StatusInternalServerError
+		switch resp.Err {
+		case ErrInvalidRefund:
+			code = http.StatusBadRequest
+		case ErrRefundConflict:
+			code = http.StatusConflict
+		}
+		w.Header().Set("Content-Type", "application/json; charset=utf-8")
+		w.WriteHeader(code)
+		return json.NewEncoder(w).Encode(map[string]interface{}{
+			"error":       resp.Err.Error(),
+			"status_code": code,
+			"status_text": http.StatusText(code),
+		})
+	}
+	return encodeResponse(ctx, w, resp.Refund)
 }
 
 func decodeHealthRequest(_ context.Context, r *http.Request) (interface{}, error) {

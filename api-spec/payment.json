@@ -55,7 +55,24 @@
 			}
 		    }
 		}
-                
+
+	    }
+	},
+	"/paymentRefund": {
+	    "post": {
+		"description": "Refund (paid at most once per refundId)",
+		"operationId": "/paymentRefund > POST",
+		"produces": [
+		    "application/json; charset=utf-8"
+		],
+		"responses": {
+		    "200": {
+			"description": "",
+			"schema": {
+			    "$ref": "#/definitions/paymentRefund"
+			}
+		    }
+		}
 	    }
 	}
     },
@@ -96,6 +113,30 @@
             },
             "required": [
 		"authorised"
+            ]
+	},
+	"paymentRefund": {
+            "title": "paymentRefund response",
+            "type": "object",
+            "properties": {
+		"refunded": {
+		    "type": "boolean"
+		},
+		"refundId": {
+		    "type": "string"
+		},
+		"currency": {
+		    "type": "string"
+		},
+		"amount": {
+		    "type": "number"
+		},
+		"message": {
+		    "type": "string"
+		}
+            },
+            "required": [
+		"refunded", "refundId", "amount"
             ]
 	}
     }
