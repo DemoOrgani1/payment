@@ -79,5 +79,36 @@ curl -H "Content-Type: application/json" -X POST -d'{"Amount":40}'  http://local
 {"authorised":true}
 ```
 
+### Currencies
+
+Authorisations and refunds can be in USD, EUR, GBP or INR (`currency`, USD when left out). An authorisation in
+another currency also sends `exchangeRate` (units per US dollar, as orders priced it): the decline limit is in US
+dollars, so `amount ÷ exchangeRate` is compared with it and the same basket is accepted or declined in every
+currency.
+
+```
+curl -H "Content-Type: application/json" -X POST -d'{"amount":7469.25,"currency":"INR","exchangeRate":83}' http://localhost:8082/paymentAuth
+{"authorised":true,"message":"Payment authorised"}
+```
+
+A refund is paid in the order's currency (`{"refundId","amount","currency"}`); the same refund id with a different
+amount or currency is refused (409).
+
+### Refunds
+
+Orders refunds a cancelled order by POSTing to the paymentRefund endpoint, with its order id as the refund id:
+
+```
+curl -H "Content-Type: application/json" -X POST -d'{"refundId":"6b28f29aca03a80007bbd1fb","amount":18.00}' http://localhost:8082/paymentRefund
+{"refunded":true,"refundId":"6b28f29aca03a80007bbd1fb","amount":18,"message":"Refund of 18.00 issued"}
+```
+
+- A refund id is paid **at most once**: sending it again (e.g. a retry after a timeout) answers 200 with
+  `"message":"Refund already issued"` and pays nothing; the same id with a different amount is refused (409).
+- 400 for a missing or malformed id (1–64 letters, digits or `-`) or an amount that isn't above 0.
+- Refunds are not limited by the authorisation decline amount.
+- Like authorisation this is a mock. Paid refund ids are kept **in memory**: if the service restarts, a refund
+  retried after the restart could be paid again. A real payment provider would store them.
+
 ## Push
 `GROUP=weaveworksdemos COMMIT=test ./scripts/push.sh`

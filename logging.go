@@ -20,15 +20,33 @@ type loggingMiddleware struct {
 	logger log.Logger
 }
 
-func (mw loggingMiddleware) Authorise(amount float32) (auth Authorisation, err error) {
+func (mw loggingMiddleware) Authorise(amount float32, currency string, exchangeRate float32) (auth Authorisation, err error) {
 	defer func(begin time.Time) {
 		mw.logger.Log(
 			"method", "Authorise",
+			"amount", amount,
+			"currency", currency,
 			"result", auth.Authorised,
 			"took", time.Since(begin),
 		)
 	}(time.Now())
-	return mw.next.Authorise(amount)
+	return mw.next.Authorise(amount, currency, exchangeRate)
+}
+
+func (mw loggingMiddleware) Refund(refundID string, amount float32, currency string) (refund Refund, err error) {
+	defer func(begin time.Time) {
+		mw.logger.Log(
+			"method", "Refund",
+			"refundId", refundID,
+			"amount", amount,
+			"currency", currency,
+			"result", refund.Refunded,
+			"message", refund.Message,
+			"err", err,
+			"took", time.Since(begin),
+		)
+	}(time.Now())
+	return mw.next.Refund(refundID, amount, currency)
 }
 
 func (mw loggingMiddleware) Health() (health []Health) {
